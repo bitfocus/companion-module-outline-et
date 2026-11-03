@@ -104,7 +104,8 @@ export class UdpLink extends EventEmitter<UdpLinkEvents> {
 		socket.on('error', (error: NodeJS.ErrnoException) => {
 			if (this.socket !== socket) return
 			if (!this.listening && port !== 0) {
-				// Taken, typically by another connection to the same turntable.
+				// Taken: by another connection to this turntable, by one to a turntable whose
+				// address gives the same port, or by another application.
 				closeQuietly(socket)
 				this.emit('fallback', port, error.code ?? error.message)
 				this.bind(0)

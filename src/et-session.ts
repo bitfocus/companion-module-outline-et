@@ -194,7 +194,7 @@ export class EtSession {
 			if (this.run !== run) return
 			this.host.log(
 				'warn',
-				`Local UDP port ${port} is not available (${reason}): an automatic port is used instead. Is another connection to this turntable open? Use one connection per turntable.`,
+				`Local UDP port ${port} is not available (${reason}), possibly taken by another connection to this turntable or by another application: an automatic port is used instead.`,
 			)
 		})
 		link.open()

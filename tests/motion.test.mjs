@@ -476,7 +476,9 @@ test('a taken local port is reported and an automatic one is used', async (t) =>
 	const warning = host.logs.find((entry) => entry.level === 'warn' && /Local UDP port/.test(entry.message))
 	assert.match(
 		warning.message,
-		new RegExp(`Local UDP port ${taken} is not available \\(EADDRINUSE\\).*one connection per turntable`),
+		new RegExp(
+			`Local UDP port ${taken} is not available \\(EADDRINUSE\\), possibly taken by another connection to this turntable or by another application`,
+		),
 	)
 })
 
