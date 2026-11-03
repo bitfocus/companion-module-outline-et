@@ -159,3 +159,38 @@ test('close cancels the pending request and releases its turn', async () => {
 	assert.equal(link.sent[0].turn.released, true)
 	await assert.rejects(commands.request(STOP, 2, 500, true), /closed/)
 })
+
+test('close also stops the reply timer of a command that a STOP cancelled after it left', async (t) => {
+	const started = []
+	const cleared = new Set()
+	const realSetTimeout = globalThis.setTimeout
+	const realClearTimeout = globalThis.clearTimeout
+	t.mock.method(globalThis, 'setTimeout', (callback, ms, ...args) => {
+		const handle = realSetTimeout(callback, ms, ...args)
+		started.push(handle)
+		return handle
+	})
+	t.mock.method(globalThis, 'clearTimeout', (handle) => {
+		cleared.add(handle)
+		realClearTimeout(handle)
+	})
+	const link = new FakeLink()
+	const commands = new CommandChannel(link, PORT)
+	const move = commands.request(MOVE, 2, 500)
+	link.handOffNext()
+	// As the session does for STOP: the move gives way but keeps its turn until its reply would have timed out.
+	commands.cancel()
+	const stop = commands.request(STOP, 2, 500, true)
+	await assert.rejects(move, cancelledWith(true))
+	assert.equal(link.sent[0].turn.released, false)
+
+	commands.close()
+	await assert.rejects(stop, cancelledWith(true))
+	assert.equal(started.length, 2, 'one reply timer each for the move and the STOP')
+	assert.ok(
+		started.every((handle) => cleared.has(handle)),
+		'no reply timer outlives the channel',
+	)
+	assert.equal(link.sent[0].turn.released, true, 'the cancelled move gave back its turn at once')
+	assert.equal(link.sent[1].turn.released, true)
+})

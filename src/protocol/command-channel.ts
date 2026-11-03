@@ -33,6 +33,8 @@ export class CommandCancelledError extends Error {
  */
 export class CommandChannel {
 	private pending: PendingRequest | null = null
+	/** Requests cancelled after their frame left: they keep their turn until their reply would have timed out. */
+	private readonly draining = new Set<PendingRequest>()
 	private closed = false
 
 	constructor(
@@ -67,6 +69,7 @@ export class CommandChannel {
 			pending.turn = turn
 			pending.timer = setTimeout(() => {
 				// Also for a request already cancelled: its turn ends when its reply is no longer awaited.
+				this.draining.delete(pending)
 				turn.done()
 				this.settle(pending, null)
 			}, timeoutMs)
@@ -89,18 +92,25 @@ export class CommandChannel {
 		const pending = this.pending
 		if (!pending) return
 		this.pending = null
+		if (pending.turn) this.draining.add(pending)
 		pending.abort.abort()
 		pending.reject(new CommandCancelledError(pending.turn !== null))
 	}
 
-	/** Cancel the pending request when the session ends. The session closes the link. */
+	/**
+	 * Cancel the pending request when the session ends, and end the reply
+	 * timers and turns of every request already sent, including those a STOP
+	 * cancelled earlier. The session closes the link.
+	 */
 	close(): void {
 		if (this.closed) return
 		this.closed = true
-		const pending = this.pending
 		this.cancel()
-		if (pending?.timer) clearTimeout(pending.timer)
-		pending?.turn?.done()
+		for (const request of this.draining) {
+			if (request.timer) clearTimeout(request.timer)
+			request.turn?.done()
+		}
+		this.draining.clear()
 	}
 
 	private onDatagram(data: Buffer): void {
@@ -117,6 +127,7 @@ export class CommandChannel {
 	}
 
 	private fail(pending: PendingRequest, error: Error): void {
+		this.draining.delete(pending)
 		if (pending.timer) clearTimeout(pending.timer)
 		pending.turn?.done()
 		if (this.pending !== pending) return
